@@ -32,9 +32,12 @@ jobs:
       - name: Раздел версии в CHANGELOG
         run: python resources/scripts/release_notes.py "$env:RUNNER_TEMP/notes.md"
       - name: Модульные тесты
-        run: python -m unittest discover -s tests -t . -v
+        shell: bash
+        run: bash resources/scripts/ci_check.sh -m unittest discover -s tests -t .
       - name: Все страницы интерфейса
-        run: python -u tests/smoke_ui.py
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: bash resources/scripts/ci_check.sh -u tests/smoke_ui.py
 
   build:
     name: Сборка ${{ matrix.role }}
