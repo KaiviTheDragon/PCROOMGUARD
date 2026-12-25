@@ -4,9 +4,8 @@ import time
 
 from src.common import dashboard, diagnostics, network, state, ui, widgets
 from src.common.widgets import lbl, make_button, plain
-from src.common.config import MUTED
+from src.common.config import DIAGNOSTICS_SCREEN as SCREEN, MUTED
 
-SCREEN = 'Диагностика'
 _job = None
 _checking = False
 

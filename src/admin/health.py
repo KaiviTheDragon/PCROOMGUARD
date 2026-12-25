@@ -6,10 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 from src.common import dashboard
 from src.common import network
 from src.common import widgets
-from src.common.config import DANGER, MUTED
+from src.common.config import DANGER, HEALTH_SCREEN, MUTED
 from src.common.widgets import badge, card, lbl, make_button, plain, scroll_area
 
-HEALTH_SCREEN = "Состояние ПК"
 GB = 1 << 30
 
 results = {}                # ip -> (info, сведения или текст ошибки)

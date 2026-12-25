@@ -11,7 +11,9 @@ import ctypes
 from ctypes import wintypes
 
 from src.common import autostart
+from src.common import instance_lock
 from src.common import journal
+from src.common import logs
 from src.common import state
 from src.common.config import APP_NAME, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, FAIL_LOCK_SEC, LEGACY_ITER, MAX_FAILS, PBKDF2_ITER
 from src.common.winapi import K32, SHELL32
@@ -22,11 +24,34 @@ fail_until = 0.0            # до этого момента пароль не �
 _instance_mutex = None    # хэндл должен жить до конца процесса
 
 
+def already_running():
+    """Для запуска без прав: не показывать лишнее окно UAC."""
+    if K32 is None:
+        return False
+    try:
+        return instance_lock.is_held()
+    except OSError:
+        logs.log_error("single instance")
+        return False
+
+
 def acquire_single_instance():
-    """False, если программа уже запущена."""
-    global _instance_mutex
+    """False, если программа уже запущена. Не удалось проверить - True:
+    лучше вторая копия, чем компьютер без защиты."""
     if K32 is None:
         return True
+    if not IS_ADMIN:
+        return _acquire_unprotected()
+    try:
+        return instance_lock.acquire()
+    except OSError:
+        logs.log_error("single instance")
+        return True
+
+
+def _acquire_unprotected():
+    """Без прав администратора защищённую метку не создать."""
+    global _instance_mutex
     K32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL,
                                  wintypes.LPCWSTR]
     K32.CreateMutexW.restype = wintypes.HANDLE
@@ -41,6 +66,8 @@ def acquire_single_instance():
 
 def release_single_instance():
     global _instance_mutex
+    if K32 is not None:
+        instance_lock.release()
     if _instance_mutex:
         K32.CloseHandle(_instance_mutex)
         _instance_mutex = None

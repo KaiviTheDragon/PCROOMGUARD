@@ -18,7 +18,6 @@ _root = None
 StringVar, IntVar, BooleanVar = tk.StringVar, tk.IntVar, tk.BooleanVar
 Frame, Label, Button, Entry = tk.Frame, tk.Label, tk.Button, tk.Entry
 Text, Listbox, Canvas = tk.Text, tk.Listbox, tk.Canvas
-Scrollbar = tk.Scrollbar
 Checkbutton, Radiobutton = tk.Checkbutton, tk.Radiobutton
 
 WHEEL_LINES = 3             # строк прокрутки на один щелчок колеса
@@ -103,26 +102,84 @@ def _wheel(event):
         widget = widget.master
 
 
+class ThinScrollbar(tk.Canvas):
+    """Тонкая тёмная полоса прокрутки. Место под неё занято всегда:
+    содержимое не сдвигается, когда она появляется."""
+
+    WIDTH = 8
+    COLOR, ACTIVE = "#3a4654", "#55647a"
+    SHORTEST = 24               # чтобы за короткую полосу можно было взяться
+
+    def __init__(self, parent, view, **opts):
+        """view - прокручиваемый элемент с методами yview и yview_moveto."""
+        opts.setdefault("bg", parent.cget("bg"))
+        super().__init__(parent, width=self.WIDTH, bd=0,
+                         highlightthickness=0, **opts)
+        self._view, self._range, self._grab = view, (0.0, 1.0), 0
+        self._color = self.COLOR
+        self.bind("<Button-1>", self._press)
+        self.bind("<B1-Motion>", self._drag)
+        self.bind("<Enter>", lambda e: self._paint(self.ACTIVE))
+        self.bind("<Leave>", lambda e: self._paint(self.COLOR))
+        self.bind("<Configure>", lambda e: self._draw())
+        view.configure(yscrollcommand=self.set)
+
+    @property
+    def needed(self):
+        low, high = self._range
+        return low > 0 or high < 1
+
+    def set(self, low, high):
+        self._range = (float(low), float(high))
+        self._draw()
+
+    def _paint(self, color):
+        self._color = color
+        self._draw()
+
+    def _thumb(self):
+        """Верх, высота ползунка и высота всей полосы."""
+        full = max(1, self.winfo_height())
+        low, high = self._range
+        size = min(full, max(self.SHORTEST, (high - low) * full))
+        hidden = 1 - (high - low)
+        top = low / hidden * (full - size) if hidden > 0 else 0
+        return top, size, full
+
+    def _draw(self):
+        self.delete("all")
+        if self.needed:
+            top, size, _ = self._thumb()
+            self.create_rectangle(1, top, self.WIDTH - 1, top + size,
+                                  fill=self._color, outline="")
+
+    def _press(self, event):
+        top, size, _ = self._thumb()
+        # Мимо ползунка - ползунок встаёт под курсор
+        self._grab = (event.y - top if top <= event.y <= top + size
+                      else size / 2)
+        self._drag(event)
+
+    def _drag(self, event):
+        if not self.needed:
+            return
+        _, size, full = self._thumb()
+        low, high = self._range
+        place = (event.y - self._grab) / max(1, full - size)
+        self._view.yview_moveto(max(0, min(1, place)) * (1 - (high - low)))
+
+
 class ScrolledFrame(tk.Frame):
     """Рамка для строк с вертикальной прокруткой. Строки кладутся прямо в
-    неё, а pack/destroy относятся к внешней рамке. Полоса прокрутки -
-    тонкая, место под неё занято всегда: содержимое не сдвигается, когда
-    она появляется."""
-
-    BAR = 8
+    неё, а pack/destroy относятся к внешней рамке."""
 
     def __init__(self, parent, **opts):
         bg = opts.get("bg") or parent.cget("bg")
         self._outer = tk.Frame(parent, bg=bg, bd=0, highlightthickness=0)
         self._canvas = tk.Canvas(self._outer, bg=bg, bd=0,
                                  highlightthickness=0, yscrollincrement=16)
-        self._track = tk.Canvas(self._outer, width=self.BAR, bg=bg, bd=0,
-                                highlightthickness=0)
-        self._track.pack(side="right", fill="y", padx=(4, 0))
-        self._track.bind("<Button-1>", self._track_click)
-        self._track.bind("<B1-Motion>", self._track_click)
-        self._bar_shown = False
-        self._canvas.configure(yscrollcommand=self._bar_set)
+        self._bar = ThinScrollbar(self._outer, self._canvas)
+        self._bar.pack(side="right", fill="y", padx=(4, 0))
         self._canvas.pack(side="left", fill="both", expand=True)
         super().__init__(self._canvas, bd=0, highlightthickness=0, **opts)
         self._item = self._canvas.create_window(0, 0, window=self,
@@ -138,24 +195,8 @@ class ScrolledFrame(tk.Frame):
     def _viewport_resized(self, event):
         self._canvas.itemconfigure(self._item, width=event.width)
 
-    def _bar_set(self, low, high):
-        low, high = float(low), float(high)
-        self._bar_shown = low > 0 or high < 1
-        track = self._track
-        track.delete("all")
-        if self._bar_shown:
-            h = max(1, track.winfo_height())
-            track.create_rectangle(1, low * h, self.BAR - 1,
-                                   max(low * h + 20, high * h),
-                                   fill="#2b3440", outline="")
-
-    def _track_click(self, event):
-        h = max(1, self._track.winfo_height())
-        first, last = self._canvas.yview()
-        self._canvas.yview_moveto(event.y / h - (last - first) / 2)
-
     def scroll_wheel(self, delta):
-        if not delta or not self._bar_shown:
+        if not delta or not self._bar.needed:
             return False
         steps = -int(delta / 120 * WHEEL_LINES) or (-1 if delta > 0 else 1)
         self._canvas.yview_scroll(steps, "units")
@@ -203,10 +244,11 @@ class Bitmap(tk.PhotoImage):
 
 
 class JournalView(tk.Frame):
-    """Список записей: время и текст. Одно текстовое поле на все строки."""
+    """Список записей: (время, текст) или (время, текст, вид). Одно текстовое
+    поле на все строки. styles - вид -> оформление строки."""
 
     def __init__(self, parent, rows, timestamp_format="%d.%m.%Y %H:%M",
-                 **opts):
+                 styles=None, **opts):
         bg = opts.pop("bg", "#1b2129")
         fg = opts.pop("fg", "#e8ecf1")
         font = opts.pop("font", ("Segoe UI", 10))
@@ -214,25 +256,31 @@ class JournalView(tk.Frame):
         self.text = tk.Text(self, bg=bg, fg=fg, font=font, bd=0,
                             highlightthickness=0, wrap="word", padx=12,
                             pady=6, cursor="arrow", height=8)
-        bar = tk.Scrollbar(self, orient="vertical",
-                           command=self.text.yview)
-        self.text.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
+        ThinScrollbar(self, self.text).pack(side="right", fill="y")
         self.text.pack(side="left", fill="both", expand=True)
-        stamp_width = tk.font.Font(font=font).measure("00.00.0000 00:00") + 16
+        sample = time.strftime(timestamp_format, time.localtime(0))
+        stamp_width = tk.font.Font(font=font).measure(sample) + 16
         self.text.tag_configure("row", tabs=(stamp_width,),
                                 lmargin2=stamp_width, spacing1=8, spacing3=8)
-        self.text.tag_configure("stamp", foreground="#88929e")
-        self.set_rows(rows, timestamp_format)
+        self.text.tag_configure("stamp", foreground="#a3adba")
+        for name, style in (styles or {}).items():
+            self.text.tag_configure(name, **style)
+        self._format = timestamp_format
+        self.set_rows(rows)
 
-    def set_rows(self, rows, timestamp_format="%H:%M:%S"):
+    def set_rows(self, rows, empty=""):
+        """empty - что показать, если записей нет."""
         text = self.text
         text.configure(state="normal")
         text.delete("1.0", "end")
-        for ts, message in rows:
-            stamp = time.strftime(timestamp_format, time.localtime(ts))
-            text.insert("end", stamp, ("row", "stamp"))
-            text.insert("end", "\t" + str(message) + "\n", ("row",))
+        parts = []
+        for ts, message, *kind in rows:
+            stamp = time.strftime(self._format, time.localtime(ts))
+            parts += (stamp, ("row", "stamp", *kind),
+                      f"\t{message}\n", ("row", *kind))
+        if not parts:
+            parts = [empty, ("stamp",)]
+        text.insert("end", *parts)      # одной вставкой: строк тысячи
         text.configure(state="disabled")
 
 

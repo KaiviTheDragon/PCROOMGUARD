@@ -263,6 +263,10 @@ class Grid:
             self.selection.clear()
             self.paint_selection()
 
+    def select(self, identities):
+        self.selection = set(identities) & set(self.groups["online"])
+        self.paint_selection()
+
     def select_all(self, _event=None):
         self.selection = set(self.groups["online"])
         self.paint_selection()
@@ -576,7 +580,7 @@ def ask_text(parent, title, prompt):
     make_button(row, "Отмена", dialog.destroy, "ghost",
                 small=True).pack(side="right", padx=(0, 6))
     text.bind("<Control-Return>", send)
-    lbl(row, "Ctrl+Enter - отправить", 8, MUTED).pack(side="left")
+    lbl(row, "Ctrl+Enter - отправить", 9, MUTED).pack(side="left")
     dialog.grab_set()
     parent.wait_window(dialog)
     return result["text"]
@@ -584,70 +588,87 @@ def ask_text(parent, title, prompt):
 
 def draw_icon(c, key):
     """Простые значки режимов, нарисованные на холсте 24x24."""
-    line = dict(fill=TEXT, width=2)
-    if key in ("view", "control"):
-        c.create_rectangle(3, 4, 21, 16, outline=ACCENT, width=2)
-        c.create_line(9, 20, 15, 20, **line)
-        c.create_line(12, 16, 12, 20, **line)
-        if key == "control":
-            c.create_polygon(13, 9, 13, 23, 16, 20, 19, 23, 20, 22, 17, 19,
-                             21, 18, fill="#ffffff", outline=BG)
+    def stroke(color, *points):
+        c.create_line(*points, fill=color, width=2, capstyle="round",
+                      joinstyle="round")
+
+    def frame(color, x, y, right, bottom):
+        c.create_polygon(x + 3, y, right - 3, y, right, y, right, y + 3,
+                         right, bottom - 3, right, bottom, right - 3, bottom,
+                         x + 3, bottom, x, bottom, x, bottom - 3, x, y + 3,
+                         x, y, smooth=True, fill="", outline=color, width=2)
+
+    if key in ("view", "demo"):
+        color = WARN if key == "demo" else ACCENT
+        frame(color, 3, 4, 21, 16)
+        stroke(color, 12, 16, 12, 20)
+        stroke(color, 8, 20, 16, 20)
+        if key == "demo":
+            c.create_polygon(10, 7, 15, 10, 10, 13, fill=color, outline="")
+    elif key == "control":
+        stroke(ACCENT, 10, 16, 4, 16, 3, 15, 3, 5, 4, 4, 20, 4,
+               21, 5, 21, 10)
+        c.create_polygon(11, 9, 22, 14, 17, 15, 21, 20, 19, 22,
+                         15, 17, 14, 21, fill=TEXT, outline="")
     elif key == "files":
-        c.create_polygon(3, 6, 10, 6, 12, 8, 21, 8, 21, 19, 3, 19,
-                         fill=WARN, outline="")
-    elif key == "demo":
-        c.create_rectangle(3, 4, 21, 16, outline=WARN, width=2)
-        c.create_line(9, 20, 15, 20, **line)
-        c.create_polygon(9, 7, 9, 13, 15, 10, fill=WARN, outline="")
+        stroke(WARN, 3, 11, 3, 19, 4, 20, 20, 20, 21, 19, 21, 8,
+               20, 7, 12, 7, 9, 4, 4, 4, 3, 5, 3, 11, 21, 11)
     elif key == "message":
-        c.create_rectangle(3, 4, 21, 16, fill=ACCENT, outline="")
-        c.create_polygon(7, 16, 7, 21, 12, 16, fill=ACCENT, outline="")
-        for y in (8, 12):
-            c.create_line(7, y, 17, y, fill=BG, width=2)
+        stroke(ACCENT, 7, 16, 5, 16, 3, 14, 3, 6, 5, 4, 19, 4,
+               21, 6, 21, 14, 19, 16, 12, 16, 7, 20, 7, 16)
+        for x in (8, 12, 16):
+            c.create_oval(x - 1, 9, x + 1, 11, fill=ACCENT, outline="")
     elif key == "restart":
-        c.create_arc(4, 4, 20, 20, start=60, extent=280, style="arc",
+        c.create_arc(4, 4, 20, 20, start=35, extent=315, style="arc",
                      outline=WARN, width=2)
-        c.create_polygon(16, 2, 20, 8, 13, 8, fill=WARN, outline="")
+        stroke(WARN, 19, 3, 19, 8, 14, 8)
     elif key == "shutdown":
-        c.create_arc(4, 5, 20, 21, start=120, extent=300, style="arc",
+        c.create_arc(4, 5, 20, 21, start=125, extent=290, style="arc",
                      outline=DANGER, width=2)
-        c.create_line(12, 2, 12, 12, fill=DANGER, width=2)
+        stroke(DANGER, 12, 3, 12, 12)
     elif key in ("console", "terminal"):
-        c.create_rectangle(2, 4, 22, 20, fill="#000000", outline=BORDER)
-        c.create_line(6, 9, 9, 12, 6, 15, fill=ACCENT, width=2)
-        c.create_line(11, 15, 17, 15, fill=TEXT, width=2)
+        frame(ACCENT, 3, 4, 21, 20)
+        stroke(ACCENT, 7, 9, 10, 12, 7, 15)
+        stroke(ACCENT, 13, 15, 17, 15)
     elif key == "settings":
-        c.create_oval(5, 5, 19, 19, outline=MUTED, width=3)
-        c.create_oval(10, 10, 14, 14, fill=MUTED, outline="")
-        for x0, y0, x1, y1 in ((12, 1, 12, 5), (12, 19, 12, 23),
-                               (1, 12, 5, 12), (19, 12, 23, 12)):
-            c.create_line(x0, y0, x1, y1, fill=MUTED, width=3)
+        for x, y in ((9, 7), (15, 17)):
+            stroke(TEXT, 4, y, x - 3, y)
+            stroke(TEXT, x + 3, y, 20, y)
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, outline=TEXT, width=2)
     elif key in ("lock", "unlock"):
         color = DANGER if key == "lock" else ACCENT
-        c.create_rectangle(5, 11, 19, 21, fill=color, outline="")
+        frame(color, 5, 10, 19, 21)
+        x = 7 if key == "lock" else 9
+        c.create_arc(x, 3, x + 10, 13, start=0 if key == "lock" else 20,
+                     extent=180 if key == "lock" else 160, style="arc",
+                     outline=color, width=2)
+        stroke(color, x, 8, x, 10)
         if key == "lock":
-            c.create_arc(7, 3, 17, 17, start=0, extent=180, style="arc",
-                         outline=color, width=2)
-        else:
-            c.create_arc(9, 1, 19, 15, start=20, extent=160, style="arc",
-                         outline=color, width=2)
-    elif key in ("journal", "activity"):
-        c.create_rectangle(4, 3, 20, 21, outline=MUTED, width=2)
+            stroke(color, 17, 8, 17, 10)
+        stroke(color, 12, 14, 12, 17)
+    elif key == "journal":
+        frame(TEXT, 5, 3, 19, 21)
         for y in (8, 12, 16):
-            c.create_line(8, y, 16 if key == "journal" else 12, y,
-                          fill=TEXT if key == "journal" else ACCENT, width=2)
+            stroke(TEXT, 9, y, 13 if y == 16 else 15, y)
+    elif key == "activity":
+        stroke(ACCENT, 3, 13, 7, 13, 10, 5, 14, 19, 17, 11, 21, 11)
 
 
-def open_grid():
+def open_grid(chosen=()):
+    """chosen - ID ПК, которые сразу выделить."""
     global _grid
     try:
-        if _grid is not None and _grid.alive and _grid.win.winfo_exists():
-            _grid.win.deiconify()
-            _grid.win.lift()
-            return
+        alive = (_grid is not None and _grid.alive
+                 and _grid.win.winfo_exists())
     except ui.UIError:
-        pass                            # окно исчезло - откроем новое
-    _grid = Grid()
+        alive = False                   # окно исчезло - откроем новое
+    if alive:
+        _grid.win.deiconify()
+        _grid.win.lift()
+    else:
+        _grid = Grid()
+    if chosen:
+        _grid.select(chosen)
 
 
 def open_view(ip, info, control):

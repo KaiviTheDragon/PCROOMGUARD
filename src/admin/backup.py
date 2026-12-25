@@ -5,6 +5,8 @@ import hashlib
 import hmac
 import json
 import secrets
+from Crypto.Cipher import AES
+
 from src.common import ui
 from src.common.ui import filedialog, messagebox
 
@@ -16,6 +18,7 @@ from src.common.widgets import lbl, make_button, make_entry
 
 KEYS = [CLASS_KEY_SETTING, UPDATE_PRIVATE, UPDATE_PUBLIC]
 ROUNDS = 200000
+FORMAT = 2                  # 1 - копии до 3.4.0, их можно только открыть
 
 
 def _stream(key, size):
@@ -27,30 +30,43 @@ def _stream(key, size):
     return out[:size]
 
 
+def _derive(password, salt, size):
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt,
+                               ROUNDS, size)
+
+
 def pack(values, password):
-    salt = secrets.token_bytes(16)
-    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt,
-                              ROUNDS, 64)
-    plain = json.dumps(values).encode("utf-8")
-    data = bytes(a ^ b for a, b in zip(plain, _stream(key[:32],
-                                                      len(plain))))
-    tag = hmac.new(key[32:], salt + data, hashlib.sha256).digest()
-    return json.dumps({"pcroomguard_backup": 1,
-                       "salt": base64.b64encode(salt).decode(),
-                       "data": base64.b64encode(data).decode(),
-                       "tag": base64.b64encode(tag).decode()})
+    salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+    cipher = AES.new(_derive(password, salt, 32), AES.MODE_GCM, nonce=nonce)
+    data, tag = cipher.encrypt_and_digest(json.dumps(values).encode("utf-8"))
+    box = {"pcroomguard_backup": FORMAT}
+    for name, part in (("salt", salt), ("nonce", nonce), ("data", data),
+                       ("tag", tag)):
+        box[name] = base64.b64encode(part).decode()
+    return json.dumps(box)
 
 
 def unpack(text, password):
-    """Ключи или None при неверном пароле."""
+    """Ключи или None, если пароль неверный или файл испорчен."""
     try:
         box = json.loads(text)
+        form = box["pcroomguard_backup"]
         salt, data, tag = (base64.b64decode(box[k])
                            for k in ("salt", "data", "tag"))
+        if form == 1:
+            return _unpack_first(salt, data, tag, password)
+        if form != FORMAT:
+            return None
+        cipher = AES.new(_derive(password, salt, 32), AES.MODE_GCM,
+                         nonce=base64.b64decode(box["nonce"]))
+        return json.loads(cipher.decrypt_and_verify(data, tag).decode("utf-8"))
     except (ValueError, KeyError, TypeError):
         return None
-    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt,
-                              ROUNDS, 64)
+
+
+def _unpack_first(salt, data, tag, password):
+    """Копии, сохранённые до 3.4.0."""
+    key = _derive(password, salt, 64)
     good = hmac.new(key[32:], salt + data, hashlib.sha256).digest()
     if not hmac.compare_digest(good, tag):
         return None

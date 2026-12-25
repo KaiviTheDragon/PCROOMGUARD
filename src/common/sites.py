@@ -890,11 +890,12 @@ font-size:22px;font-weight:700;line-height:1.35}
 .no{background:#3a1715;color:#ff8a80;border:2px solid #e5534b}
 .yes{background:#0f3328;color:#7ee2bd;border:2px solid #2fbf8f}
 </style></head><body><div class="card">
-<div class="top"><svg class="shield" viewBox="0 0 42 48"><path
-d="M21 1 40 8v14c0 12-8 21-19 25C10 43 2 34 2 22V8z" fill="%COLOR%"/>
-<rect x="14" y="21" width="14" height="11" rx="2" fill="#fff"/><path
-d="M17 21v-3a4 4 0 0 1 8 0v3" stroke="#fff" stroke-width="2.5"
-fill="none"/></svg><div>%TITLE%</div></div>
+<div class="top"><svg class="shield" viewBox="6 2 88 96"><path
+d="M46 4Q50 2 54 4L88 16Q92 17 92 23V45Q92 79 53 96Q50 98 47 96
+Q8 79 8 45V23Q8 17 12 16Z" fill="%COLOR%"/>
+<path d="M37 48V36a13 13 0 0 1 26 0v12" stroke="#fff" stroke-width="6.5"
+fill="none"/><rect x="29" y="44" width="42" height="25" rx="5" fill="#fff"/>
+<path d="M50 54v6" stroke="%COLOR%" stroke-width="5" stroke-linecap="round"/></svg><div>%TITLE%</div></div>
 <h1>Сайт заблокирован</h1>
 <div><span class="site">%SITE%</span>%CATEGORY%</div>
 <p>%TEXT%</p>

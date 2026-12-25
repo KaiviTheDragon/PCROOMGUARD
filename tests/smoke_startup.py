@@ -41,6 +41,7 @@ with ExitStack() as stack:
         stack.enter_context(mock.patch.object(owner, name))
     stack.enter_context(mock.patch.object(app.security, 'IS_ADMIN', True))
     stack.enter_context(mock.patch.object(app.security, 'acquire_single_instance', return_value=True))
+    stack.enter_context(mock.patch.object(app.security, 'already_running', return_value=False))
     stack.enter_context(mock.patch.object(app.security, 'is_initialized', return_value=True))
     stack.enter_context(mock.patch.object(app.settings, 'Settings', Settings))
     stack.enter_context(mock.patch.object(ui.Root, 'mainloop', short_loop))

@@ -2,19 +2,17 @@
 
 import hashlib
 import re
-import threading
-import time
-from src.common import ui
 from src.common.ui import filedialog, messagebox, simpledialog
 
 from src.admin import classroom
+from src.admin import exe_info
 from src.admin import peers
+from src.admin.update_progress import UpdateProgress
 from src.common import journal
 from src.common import network
 from src.common import signing
 from src.common import state
-from src.common.config import APP_NAME, APP_VERSION, UPDATE_PRIVATE, UPDATE_PUBLIC
-from src.common.widgets import lbl, plain, make_button
+from src.common.config import APP_NAME, EXE_NAMES, ROLE_STUDENT, UPDATE_PRIVATE, UPDATE_PUBLIC
 
 busy = False
 
@@ -74,24 +72,8 @@ def choose_file():
         filetypes=[("PCROOMGUARD_Student.exe", "*.exe")])
     if not path:
         return
-    name = path.replace("\\", "/").split("/")[-1].lower()
-    if "student" not in name and not messagebox.askyesno(
-            APP_NAME, f"Файл {name} не похож на программу ученика "
-                      "(PCROOMGUARD_Student.exe).\n\nЕсли отправить "
-                      "программу администратора или учителя, ученические "
-                      "ПК станут ею. Всё равно отправить?",
-            icon="warning", default="no"):
-        return
-    version = simpledialog.askstring(
-        APP_NAME, "Номер версии нового exe (APP_VERSION в config.py, с "
-                  "которым он собран):", initialvalue=APP_VERSION,
-        parent=state.root)
+    version = version_of(path)
     if version is None:
-        return
-    version = version.strip()
-    if not re.fullmatch(r"\d+(\.\d+)*", version):
-        messagebox.showerror(APP_NAME, "Номер версии - цифры через точку, "
-                                       "например 1.0.")
         return
     ips = classroom.targets()
     if not ips:
@@ -117,6 +99,42 @@ def choose_file():
     send(path, version, ips, allow_legacy=allow_legacy)
 
 
+def version_of(path):
+    """Номер версии выбранного файла или None, если отправлять его нельзя."""
+    found = exe_info.read(path)
+    if found is None:
+        return ask_version(path)
+    if found.role != ROLE_STUDENT:
+        messagebox.showerror(
+            APP_NAME, "Это программа администратора. Ученикам нужен файл "
+                      f"{EXE_NAMES[ROLE_STUDENT]}.")
+        return None
+    return found.version
+
+
+def ask_version(path):
+    """До 3.4.0 номера версии в exe не было."""
+    name = path.replace("\\", "/").split("/")[-1].lower()
+    if "student" not in name and not messagebox.askyesno(
+            APP_NAME, f"Файл {name} не похож на программу ученика "
+                      f"({EXE_NAMES[ROLE_STUDENT]}).\n\nЕсли отправить "
+                      "программу администратора, ученические ПК станут ею. "
+                      "Всё равно отправить?",
+            icon="warning", default="no"):
+        return None
+    version = simpledialog.askstring(
+        APP_NAME, "В файле не записан номер версии: он собран до 3.4.0. "
+                  "Введите номер, с которым он собран:", parent=state.root)
+    if version is None:
+        return None
+    version = version.strip()
+    if not re.fullmatch(r"\d+(\.\d+)*", version):
+        messagebox.showerror(APP_NAME, "Номер версии - цифры через точку, "
+                                       "например 1.0.")
+        return None
+    return version
+
+
 def send(path, version, ips, allow_legacy=False, previous=()):
     """previous - [(ip, состояние)] прошлой попытки: сейчас ПК может быть не
     на связи, но его ID и протокол уже известны."""
@@ -130,7 +148,9 @@ def send(path, version, ips, allow_legacy=False, previous=()):
     infos = dict(previous)
     infos.update(peers.computers)
     key = private_key()
-    progress = UpdateProgress(path, version, [(ip, infos.get(ip, {})) for ip in ips], allow_legacy)
+    chosen = [(ip, infos.get(ip, {})) for ip in ips]
+    progress = UpdateProgress(version, chosen, lambda failed: send(
+        path, version, failed, allow_legacy=allow_legacy, previous=chosen))
 
     def work():
         digest = hashlib.sha256()
@@ -142,7 +162,7 @@ def send(path, version, ips, allow_legacy=False, previous=()):
                                  signing.update_message(version, sha256))
         from src.admin import update_jobs
         return update_jobs.run(path, version, sha256, signature,
-            progress.peers, progress.update, progress.cancel,
+            chosen, progress.update, progress.cancel,
             allow_legacy=allow_legacy)
 
     def finished(result):
@@ -159,70 +179,3 @@ def send(path, version, ips, allow_legacy=False, previous=()):
         progress.finish(report)
         classroom.scan()
     network.run_async(work, finished)
-
-
-class UpdateProgress:
-    def __init__(self, path, version, peers, allow_legacy):
-        self.path, self.version, self.peers, self.allow_legacy = path, version, peers, allow_legacy
-        self.cancel = threading.Event()
-        self.lock = threading.Lock()
-        self.states = {ip: ('queued', 0, 'В очереди') for ip, _ in peers}
-        self.last_render = None
-        self.closed, self.running, self.retry_ips = False, True, []
-        self.win = ui.Toplevel(state.root)
-        self.win.title('Обновление ученических ПК')
-        self.win.configure(bg='#0f1216')
-        self.win.geometry('780x540')
-        self.win.protocol('WM_DELETE_WINDOW', self.close)
-        box = plain(self.win)
-        box.pack(fill='both', expand=True, padx=20, pady=20)
-        self.summary = lbl(box, 'Передача и проверка запуска версии ' + version, 12, bold=True)
-        self.summary.pack(fill='x', pady=(0, 12))
-        bar = plain(box)
-        bar.pack(side='bottom', fill='x', pady=(12, 0))
-        self.cancel_button = make_button(bar, 'Отменить', self.cancel.set, 'secondary')
-        self.cancel_button.pack(side='right')
-        self.retry_button = make_button(bar, 'Повторить для неподтверждённых', self.retry,
-                                       'secondary', state='disabled')
-        self.retry_button.pack(side='left')
-        self.rows = ui.JournalView(box, [])
-        self.rows.pack(fill='both', expand=True)
-        self.render()
-
-    def update(self, ip, stage, percent, message):
-        with self.lock:
-            self.states[ip] = (stage, percent, message)
-
-    def render(self):
-        if self.closed:
-            return
-        with self.lock:
-            snapshot = dict(self.states)
-        if snapshot != self.last_render:
-            names = {ip: info.get('name', ip) for ip, info in self.peers}
-            self.rows.set_rows([(time.time(), f'{names[ip]} · {percent}% · {message}')
-                                for ip, (stage, percent, message) in snapshot.items()])
-            self.last_render = snapshot
-        if self.running:
-            self.win.after(200, self.render)
-
-    def finish(self, report):
-        self.running = False
-        self.retry_ips = [ip for ip, stage, _ in report if stage != 'confirmed']
-        if not self.closed:
-            self.render()
-            good = sum(1 for _, stage, _ in report if stage == 'confirmed')
-            self.summary.configure(text=f'Новая версия запущена: {good} из {len(report)} ПК.')
-            self.cancel_button.configure(text='Закрыть', command=self.close)
-            self.retry_button.configure(state='normal' if self.retry_ips else 'disabled')
-
-    def retry(self):
-        self.close()
-        send(self.path, self.version, self.retry_ips, allow_legacy=self.allow_legacy,
-             previous=self.peers)
-
-    def close(self):
-        self.closed = True
-        if self.running:
-            self.cancel.set()
-        self.win.destroy()

@@ -1,12 +1,21 @@
 """Плитка одного ПК в окне экранов: картинка, подпись и своя трансляция."""
 
+from src.admin.class_list import alarms_of
 from src.common import screen_stream, ui
 from src.common.config import ACCENT, APP_VERSION, BG, BORDER, FONT, MUTED, TEXT, WARN
+from src.common.widgets import BADGE_STYLES
 
 RETRY_FIRST, RETRY_MAX = 1, 15  # сек: пауза перед повторным подключением
 KEEP_PICTURE_SEC = 10       # связь прервалась - столько держать прошлый кадр
 OFFLINE_H = 34              # высота картинки у ПК без связи
 MARGIN = 4
+MARK_H, MARK_GAP, MARK_PAD = 20, 3, 7       # значки поверх картинки
+
+
+def marks_of(info):
+    """[(текст, вид)] - значки поверх экрана."""
+    return alarms_of(info) + [("Просит: " + request[1], "on")
+                              for request in info.get("requests", [])]
 
 
 class Tile:
@@ -20,6 +29,7 @@ class Tile:
         self.size = (0, 0)              # картинка, без рамки
         self.top = self.bottom = 0      # место в сетке, для видимости
         self.photo, self.text = None, "Подключение..."
+        self.marks = []
         self.canvas = canvas
         self.frame = ui.Frame(canvas, bg=BG, highlightthickness=2,
                               highlightbackground=BG, highlightcolor=BG)
@@ -56,6 +66,10 @@ class Tile:
         if str(self.frame.cget("highlightbackground")) != border:
             self.frame.configure(highlightbackground=border,
                                  highlightcolor=border)
+        marks = marks_of(info) if online else []
+        if marks != self.marks:
+            self.marks = marks
+            self.draw_marks()
         if moved:
             if not online:
                 self.photo = None
@@ -73,6 +87,7 @@ class Tile:
         for item in (self.photo_item, self.text_item):
             self.image.coords(item, size[0] // 2, size[1] // 2)
         self.draw()
+        self.draw_marks()
         return True
 
     def place(self, x, y, width):
@@ -93,6 +108,29 @@ class Tile:
         self.image.itemconfigure(
             self.text_item, state="hidden" if show else "normal",
             text=self.text if self.online else "Нет связи")
+
+    def draw_marks(self):
+        """Значки столбиком в левом верхнем углу; длинные обрезаются."""
+        image, (width, height) = self.image, self.size
+        image.delete("mark")
+        y, room = MARK_GAP, width - 2 * (MARK_GAP + MARK_PAD)
+        for text, kind in self.marks:
+            if room <= 0 or y + MARK_H > height:
+                break
+            bg, fg = BADGE_STYLES[kind]
+            item = image.create_text(MARK_GAP + MARK_PAD, y + MARK_H // 2,
+                                     text=text, fill=fg, anchor="w",
+                                     font=(FONT, 9, "bold"), tags="mark")
+            left, _, right, _ = image.bbox(item)
+            while right - left > room and len(text) > 1:
+                text = text[:-1]
+                image.itemconfigure(item, text=text.rstrip() + "…")
+                left, _, right, _ = image.bbox(item)
+            back = image.create_rectangle(
+                MARK_GAP, y, right + MARK_PAD, y + MARK_H, fill=bg,
+                outline=fg, tags="mark")
+            image.tag_raise(item, back)
+            y += MARK_H + MARK_GAP
 
     def poll(self, now, fps):
         """Показать новый кадр, при обрыве подключиться заново. True - кадр

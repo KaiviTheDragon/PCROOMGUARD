@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "PCROOMGUARD"
-APP_VERSION = "3.3.0"
+APP_VERSION = "3.4.0"
 PROTOCOL_VERSION = 1
 DEVELOPER = "Гайнутдинов С. Ю."
 
@@ -32,7 +32,7 @@ CARD_HOVER = "#232b36"       # наведение, вторичные кнопк
 BORDER = "#2b3440"
 INPUT_BG = "#0b0e12"
 TEXT = "#e8ecf1"
-MUTED = "#8a94a3"
+MUTED = "#9da8b7"
 ACCENT = "#2fbf8f"
 ACCENT_HOVER = "#45d6a4"
 ACCENT_DIM = "#16352c"       # фон выбранного / включённого
@@ -221,11 +221,14 @@ SERVICE_SCREEN = "Обслуживание"
 CLASS_SCREEN = "Класс"
 REMOTE_SCREEN = "Настройка компьютеров"
 SITES_SCREEN = "Сайты"
+HEALTH_SCREEN = "Состояние ПК"
+DIAGNOSTICS_SCREEN = "Диагностика"
 HELP_SCREEN = "Справка"
 PRIVATE_SCREENS = {OVERVIEW_SCREEN, REACTION_SCREEN, DRIVE_SCREEN,
                    RESTRICT_SCREEN, MODE_SCREEN, DISKS_SCREEN, LOG_SCREEN,
                    SERVICE_SCREEN, HELP_SCREEN, CLASS_SCREEN,
-                   REMOTE_SCREEN}
+                   REMOTE_SCREEN, SITES_SCREEN, HEALTH_SCREEN,
+                   DIAGNOSTICS_SCREEN}
 
 LOG_LIMIT = 2000            # сколько последних событий хранить
 ACTIVITY_LIMIT = 50000      # записей журнала действий

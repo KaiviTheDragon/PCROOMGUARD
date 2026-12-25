@@ -30,14 +30,21 @@ def marks_of(info):
         marks.append((f"Версия {version}", "warn"))
     if info.get("mode") != "protection":
         marks.append(("Тестовый режим", "off"))
+    marks += alarms_of(info)
+    if not info.get("admin", True):
+        marks.append(("Без прав администратора", "danger"))
+    return marks
+
+
+def alarms_of(info):
+    """[(текст, вид)] - то, что происходит на ПК прямо сейчас."""
+    marks = []
     if info.get("teacher_lock"):
         marks.append(("Заблокирован", "warn"))
     elif info.get("locked"):
         marks.append(("Экран блокировки", "warn"))
     if info.get("unknown"):
         marks.append(("Чужое: " + ", ".join(info["unknown"])[:30], "danger"))
-    if not info.get("admin", True):
-        marks.append(("Без прав администратора", "danger"))
     return marks
 
 
