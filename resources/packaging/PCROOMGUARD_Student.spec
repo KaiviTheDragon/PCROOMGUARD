@@ -1,7 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 
+import sys
 from pathlib import Path
+
+sys.path.insert(0, SPECPATH)
+import version_info
 
 ROOT = Path(SPECPATH).resolve().parents[1]
 
@@ -40,5 +44,6 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     uac_admin=True,
+    version=version_info.build('PCROOMGUARD_Student'),
     icon=[str(ROOT / 'resources' / 'assets' / 'icon.ico')],
 )

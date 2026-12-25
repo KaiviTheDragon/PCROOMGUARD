@@ -1,13 +1,13 @@
 """Журнал событий и справка."""
 
-import time
-from src.common import ui
-from src.common.ui import filedialog, messagebox
+from src.common.ui import messagebox
 
 from src.common import dashboard
 from src.common import journal
+from src.common import records
 from src.common import state
-from src.common.config import ACCENT, ACTIVITY_KINDS, APP_NAME, APP_VERSION, BORDER, DEVELOPER, FONT, HELP_SCREEN, INPUT_BG, LOG_SCREEN, MUTED, TEXT
+from src.common.config import APP_NAME, APP_VERSION, DEVELOPER, HELP_SCREEN, LOG_LIMIT, LOG_SCREEN, MUTED
+from src.common.records_view import RecordsView
 from src.common.widgets import card, lbl, make_button, plain, scroll_area
 
 
@@ -25,11 +25,8 @@ def show_log():
         make_button(actions, "Действия на компьютере", show_activity,
                     "secondary").pack(side="left")
 
-    events = state.S.events(200)
-    if not events:
-        lbl(content, "Журнал пуст.", 10, MUTED).pack(anchor="w")
-        return
-    ui.JournalView(content, events).pack(fill="both", expand=True)
+    RecordsView(content, records.from_events(state.S.events(LOG_LIMIT)),
+                records.EVENT_KINDS, "события программы")
 
 
 def show_activity():
@@ -38,65 +35,8 @@ def show_activity():
                              "Новые сверху.")
     make_button(content, "Журнал программы", show_log, "secondary").pack(
         side="bottom", anchor="e", pady=(12, 0))
-    activity_view(content, state.S.activity(3000), "этот компьютер")
-
-
-def activity_view(parent, rows, name):
-    """rows - [(время, вид, пользователь, текст)]."""
-    bar = plain(parent)
-    bar.pack(fill="x", pady=(0, 8))
-    text = ui.Text(parent, bg=INPUT_BG, fg=TEXT, font=(FONT, 9), bd=0,
-                   relief="flat", highlightthickness=1, wrap="word",
-                   highlightbackground=BORDER, padx=10, pady=8, height=10)
-    chosen = {"kind": None}
-    buttons = {}
-
-    def fill(kind):
-        chosen["kind"] = kind
-        for k, button in buttons.items():
-            button.configure(fg=ACCENT if k == kind else MUTED)
-        shown = [row for row in rows if kind is None or row[1] == kind]
-        text.configure(state="normal")
-        text.delete("1.0", "end")
-        text.insert("end", "\n".join(map(activity_line, shown))
-                    or "Записей нет.")
-        text.configure(state="disabled")
-
-    for kind, title in [(None, "Все")] + list(ACTIVITY_KINDS.items()):
-        buttons[kind] = make_button(bar, title, lambda k=kind: fill(k),
-                                    "ghost", small=True)
-        buttons[kind].pack(side="left")
-    make_button(bar, "Сохранить в файл",
-                lambda: save_activity(rows, chosen["kind"], name),
-                "secondary", small=True).pack(side="right")
-    text.pack(fill="both", expand=True)
-    fill(None)
-
-
-def activity_line(row):
-    ts, _, user, text = row
-    stamp = time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(ts))
-    return f"{stamp}  {user}  {text}"
-
-
-def save_activity(rows, kind, name):
-    path = filedialog.asksaveasfilename(
-        parent=state.root, title="Сохранить журнал действий",
-        defaultextension=".txt",
-        initialfile="Действия " + name.replace(" ", "_") + " "
-                    + time.strftime("%Y-%m-%d") + ".txt",
-        filetypes=[("Текст", "*.txt")])
-    if not path:
-        return
-    shown = [row for row in rows if kind is None or row[1] == kind]
-    head = (f"Журнал действий: {name}\nСохранён: "
-            + time.strftime("%d.%m.%Y %H:%M") + "\n\n")
-    try:
-        with open(path, "w", encoding="utf-8-sig") as f:
-            f.write(head + "\n".join(map(activity_line, reversed(shown)))
-                    + "\n")
-    except OSError as error:
-        messagebox.showerror(APP_NAME, f"Не удалось сохранить файл:\n{error}")
+    RecordsView(content, state.S.activity(3000), records.activity_kinds(),
+                "этот компьютер")
 
 
 def clear_log():
@@ -118,7 +58,7 @@ HELP = [
      "файла\" и выберите файл подключения.\n"
      "4. Вернитесь к своему компьютеру: через несколько секунд компьютеры "
      "появятся в \"Классе\".\n"
-     "5. Выберите все ПК, \"Ещё\" - \"Настроить\", включите режим защиты "
+     "5. \"Выбрать все\" - \"Настроить\", включите режим защиты "
      "и нужные запреты, нажмите \"Применить\".\n"
      "6. \"Обслуживание\" - \"Сохранить резервную копию\" ключей. Храните "
      "её не на этом компьютере."),
@@ -127,9 +67,10 @@ HELP = [
      "компьютерах учеников окно скрыто, открыть его можно только "
      "с паролем."),
     ("Класс: что где",
-     "Галочками выбираются ПК, без галочек кнопки действуют на все. "
-     "Сверху: \"Заблокировать\", \"Разблокировать\" и \"Ещё\" (настроить, "
-     "команды, экраны, файлы, обновить программу учеников). Действия с "
+     "Отметьте ПК галочкой - сверху появятся кнопки для них: \"Экран\", "
+     "\"Сообщение\", \"Файлы\", \"Настроить\", \"Заблокировать\". Без "
+     "галочек кнопки действуют на все ПК. \"Ещё\" - команды, экраны "
+     "класса, обновление программы учеников. Действия с "
      "одним ПК - кнопка \"...\" или правый щелчок по строке, двойной "
      "щелчок открывает его экран. Цвет точки: зелёный - защита включена, "
      "жёлтый - включена частично, серый - выключена. Серые строки - ПК, "
@@ -157,11 +98,12 @@ HELP = [
     ("Экраны",
      "Меню \"Экраны\": миниатюры всех ПК. Двойной щелчок - открыть экран, "
      "только смотреть или управлять. \"Быстрее\" в окне просмотра - "
-     "больше кадров в секунду, картинка проще."),
+     "больше кадров в секунду, картинка проще. Значки на миниатюре: ПК "
+     "заблокирован, подключено чужое устройство, ученик просит сайт."),
     ("Команды, сообщения и файлы",
      "Сначала на ПК учеников: \"Настроить\" - \"Дополнительно\" - "
      "\"Удалённые команды\". Затем \"Ещё\" - \"Команды\": запуск программ, "
-     "консоль, перезагрузка, сообщение ученикам. \"Ещё\" - \"Файлы\": "
+     "консоль, перезагрузка, сообщение ученикам. \"Файлы\" - "
      "раздать задания и собрать работы."),
     ("Уведомления",
      "Появляются в правом нижнем углу, без звука. Какие именно "
@@ -171,7 +113,7 @@ HELP = [
      "Сначала показаны ПК, где пора что-то делать."),
     ("Обновление программы учеников",
      "Соберите новую версию и выберите её: \"Ещё\" - \"Обновить "
-     "программу учеников\". Файл проверяется цифровой подписью. Если "
+     "программу учеников\". Номер версии программа прочитает сама. Файл проверяется цифровой подписью. Если "
      "новая версия не запустится, ПК сам вернёт старую."),
     ("Если что-то пошло не так",
      "Снять все запреты на одном ПК: \"Обзор\" - \"Восстановить "
@@ -181,7 +123,8 @@ HELP = [
     ("Журналы",
      "\"Журнал\" - события программы: устройства, изменения настроек, "
      "команды. \"Действия на компьютере\" - что делал ученик: входы, "
-     "программы, окна, попытки открыть сайты. Действия любого ПК можно "
+     "программы, окна, попытки открыть сайты. В обоих есть поиск, отбор "
+     "по дню и виду, запрещённые сайты выделены красным. Действия любого ПК можно "
      "открыть из \"Класса\" и сохранить в файл."),
 ]
 

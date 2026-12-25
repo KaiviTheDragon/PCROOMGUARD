@@ -91,7 +91,7 @@ try:
         diagnostics.register('192.0.2.1', {'name': 'Test', 'secure': True, 'device_id': 'test-pc'})
         diagnostics.record('network', 'status', 0.012, '192.0.2.1')
         check('diagnostics', diagnostics_view.show_page)
-        progress = updates.UpdateProgress('test.exe', APP_VERSION, peers.computers, False)
+        progress = updates.UpdateProgress(APP_VERSION, peers.computers, lambda ips: None)
         progress.update('192.0.2.1', 'confirmed', 100, 'Test complete')
         progress.finish([('192.0.2.1', 'confirmed', 'Test complete')])
         drain()

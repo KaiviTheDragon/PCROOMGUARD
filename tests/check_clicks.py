@@ -4,7 +4,8 @@
 открытые лишние окна. Всё, что меняет Windows, заменено пустышками:
 запуск программ, запись реестра, файл hosts, извлечение дисков.
 Вопросы получают ответ "нет", окна выбора файлов закрываются.
-Запуск: python -u tests/check_clicks.py
+Запуск: python -u tests/check_clicks.py [часть/частей], например 1/4 -
+части независимы, их можно запускать одновременно.
 """
 import os
 import subprocess
@@ -192,6 +193,10 @@ for role in ("admin", "student"):
 PAGES += [("admin", classroom.show_class), ("admin", health.show_health),
           ("admin", diagnostics_view.show_page)]
 
+if len(sys.argv) > 1:
+    part, parts = map(int, sys.argv[1].split("/"))
+    PAGES = PAGES[part - 1::parts]
+
 classroom.searched = True
 peers.computers = [("192.0.2.%d" % i, {"name": "ПК-%d" % i, "version": APP_VERSION,
                         "mode": "test", "protocol": 1, "secure": True,
@@ -216,6 +221,7 @@ patches = [mock.patch.object(network, "run_async"),
            mock.patch.object(ui.filedialog, "askdirectory", return_value=""),
            mock.patch.object(ui.simpledialog, "askstring", return_value=None),
            mock.patch.object(ui.Toplevel, "wait_window", lambda self, w=None: None),
+           mock.patch.object(ui.Root, "wait_window", lambda self, w=None: None),
            mock.patch.object(ui.Toplevel, "grab_set", lambda self: None),
            mock.patch.object(guard, "hide_window"),
            mock.patch.object(ui.Menu, "popup", press_menu),

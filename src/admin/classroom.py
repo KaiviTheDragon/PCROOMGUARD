@@ -9,17 +9,20 @@ from src.admin import remote
 from src.admin import updates
 from src.admin.class_list import PeerList
 from src.common import dashboard
-from src.common import infopages
 from src.common import journal
 from src.common import network
+from src.common import records
 from src.common import screens
 from src.common import state
 from src.common import widgets
-from src.common.config import APP_NAME, APP_VERSION, CLASS_KEY_SETTING, CLASS_SCREEN
+from src.common.config import APP_NAME, APP_VERSION, CLASS_KEY_SETTING, CLASS_SCREEN, PRIVATE_SCREENS
 from src.common.config import UPDATE_PUBLIC
 from src.common.config import ACCENT, BG, DANGER, FONT, MUTED, TEXT, WARN_DIM
+from src.common.records_view import RecordsView
 from src.common.widgets import card, lbl, make_button, plain
 
+JOURNAL_ROWS = 500          # столько последних записей просить у ПК
+ACTIVITY_ROWS = 3000
 LINE_CHARS = 105            # строка состояния не переносится: список на месте
 
 selected = set()            # ID выбранных галочкой
@@ -35,27 +38,14 @@ _view = {}                  # то, что можно обновить без п
 def show_class():
     content = dashboard.page(
         CLASS_SCREEN, "Класс",
-        "Компьютеры учеников в этой сети. Двойной щелчок - экран, "
-        "правый щелчок или \"...\" - действия.")
+        "Отметьте компьютеры галочкой - сверху появятся действия для них. "
+        "Двойной щелчок - экран, \"...\" - действия с одним ПК.")
     _view.clear()
     if network.class_key() is None:
         show_setup_card(content)
         return
 
-    actions = plain(content)
-    actions.pack(fill="x", pady=(0, 8))
-    _view["toggle"] = make_button(actions, "", toggle_all, "ghost",
-                                  small=True)
-    _view["toggle"].pack(side="left")
-    _view["more"] = make_button(actions, "Ещё", lambda: more_menu(
-        _view["more"]), "secondary", small=True)
-    _view["more"].pack(side="right")
-    widgets.tooltip(_view["more"], "Настроить, команды, экраны, обновление "
-                                   "программы учеников")
-    make_button(actions, "Разблокировать", lambda: run_chosen("unlock"),
-                "secondary", small=True).pack(side="right", padx=(0, 8))
-    make_button(actions, "Заблокировать", lambda: run_chosen("lock"),
-                "danger", small=True).pack(side="right", padx=(0, 8))
+    show_actions(content)
 
     # Высота обеих строк постоянна: текст не двигает список
     _view["status"] = lbl(content, "", 9, MUTED)
@@ -71,6 +61,58 @@ def show_class():
     _view["list"] = PeerList(content, _ListActions)
     start_monitor()
     update_view()
+
+
+def show_actions(content):
+    """Строка кнопок. Отмечены ПК - в той же строке кнопки для них: высота
+    не меняется, список остаётся на месте."""
+    row = plain(content)
+    row.pack(fill="x", pady=(0, 8))
+    _view["toggle"] = make_button(row, "", toggle_all, "ghost", small=True)
+    _view["toggle"].pack(side="left")
+    _view["more"] = make_button(row, "Ещё", lambda: more_menu(
+        _view["more"]), "secondary", small=True)
+    _view["more"].pack(side="right")
+    widgets.tooltip(_view["more"], "Команды, экраны класса, обновление "
+                                   "программы учеников")
+    _view["lock"] = make_button(row, "Заблокировать",
+                                lambda: run_chosen(lock_command()),
+                                "danger", small=True)
+    _view["lock"].pack(side="right", padx=(0, 4))
+    everyone = _view["everyone"] = plain(row)
+    make_button(everyone, "Разблокировать", lambda: run_chosen("unlock"),
+                "secondary", small=True).pack(side="right")
+    chosen = _view["chosen"] = plain(row)
+    for title, command in (("Настроить", configure_chosen),
+                           ("Файлы", open_files),
+                           ("Сообщение", send_message),
+                           ("Экран", watch_chosen)):
+        make_button(chosen, title, command, "secondary", small=True).pack(
+            side="right", padx=(4, 0))
+    _view["shown"] = None
+
+
+def lock_command():
+    """Все отмеченные уже заблокированы - кнопка снимает блокировку."""
+    if not selected:
+        return "lock"
+    infos = [peers.info_of(ip) for ip in targets()]
+    return ("unlock" if infos and all(info.get("teacher_lock")
+                                      for info in infos) else "lock")
+
+
+def update_actions():
+    _set(_view["toggle"], text="Снять все" if selected else "Выбрать все")
+    _set(_view["lock"], text="Заблокировать" if lock_command() == "lock"
+         else "Разблокировать")
+    shown = "chosen" if selected else "everyone"
+    if shown == _view["shown"]:
+        return
+    hidden = "everyone" if selected else "chosen"
+    with ui.frozen(state.root):
+        _view[hidden].pack_forget()
+        _view[shown].pack(side="right", padx=(0, 4))
+    _view["shown"] = shown
 
 
 class _ListActions:
@@ -133,10 +175,17 @@ def show_requests():
 def more_menu(button):
     word = chosen_word()
     menu = widgets.dark_menu()
-    menu.add_command(label=f"Настроить: {word}", command=configure_chosen)
+    if selected:                    # остальное для выбранных - на кнопках
+        menu.add_command(label=f"Заблокировать: {word}",
+                         command=lambda: run_chosen("lock"))
+        menu.add_command(label=f"Разблокировать: {word}",
+                         command=lambda: run_chosen("unlock"))
+    else:
+        menu.add_command(label=f"Настроить: {word}", command=configure_chosen)
+        menu.add_command(label=f"Файлы: {word}", command=open_files)
+        menu.add_command(label=f"Сообщение: {word}", command=send_message)
     menu.add_command(label=f"Команды: {word}", command=open_console)
     menu.add_command(label="Экраны класса", command=open_screens)
-    menu.add_command(label=f"Файлы: {word}", command=open_files)
     menu.add_separator()
     menu.add_command(label=f"Обновить программу учеников: {word}",
                      command=updates.start_update)
@@ -223,7 +272,7 @@ def update_view():
         text = text[:LINE_CHARS - 1] + "…"
     _set(_view["status"], text=status_text())
     _set(_view["result"], text=text, fg=DANGER if failed else MUTED)
-    _set(_view["toggle"], text="Снять выбор" if selected else "Выбрать все")
+    update_actions()
     _view["list"].update(selected, searched)
     show_requests()
 
@@ -291,6 +340,31 @@ def open_screens():
         return
     from src.admin import screens_view
     screens_view.open_grid()
+
+
+def watch_chosen():
+    """Один отмеченный ПК - его экран, несколько - окно экранов, где они
+    выделены."""
+    chosen = manageable(targets())
+    if not chosen:
+        messagebox.showinfo(APP_NAME, "Отмеченные компьютеры не отвечают.")
+    elif len(chosen) == 1:
+        open_screen(*chosen[0])
+    else:
+        from src.admin import screens_view
+        screens_view.open_grid([peers.identity_at(ip) for ip, _ in chosen])
+
+
+def send_message():
+    ips = compatible(targets(), "message")
+    if not ips:
+        messagebox.showinfo(APP_NAME, "Компьютеры учеников не найдены.")
+        return
+    from src.admin import screens_view
+    text = screens_view.ask_text(state.root, "Сообщение",
+                                 f"Текст для: {chosen_word()}")
+    if text:
+        run_many(ips, "message", text=text)
 
 
 def open_sites():
@@ -416,7 +490,9 @@ def on_alert(msg):
     elif kind == "lock_limit" and notify_on("notify_lock"):
         widgets.toast(f"{name}: {text}")
     elif kind in ("request", "device"):
-        if kind == "request" and notify_on("notify_request"):
+        # Без пароля - только окно с ответом, сам пульт не открываем
+        if (kind == "request" and notify_on("notify_request")
+                and widgets.screen_name in PRIVATE_SCREENS):
             state.root.deiconify()
             if widgets.screen_name != CLASS_SCREEN:
                 show_class()
@@ -565,16 +641,13 @@ def show_journal(ip, info):
             messagebox.showerror(APP_NAME, f"Журнал {name} не получен:\n"
                                            f"{data}")
             return
-        dialog, box = screens.dialog_window(f"Журнал: {name}", 620, 480)
+        dialog, box = screens.dialog_window(f"Журнал: {name}", 760, 560)
         lbl(box, f"Журнал: {name}", 13, bold=True).pack(anchor="w",
                                                         pady=(0, 8))
-        if not data:
-            lbl(box, "Журнал пуст.", 10, MUTED).pack(anchor="w")
-        else:
-            ui.JournalView(box, data, timestamp_format="%d.%m %H:%M").pack(fill="both", expand=True)
+        RecordsView(box, records.from_events(data), records.EVENT_KINDS, name)
 
     network.run_async(lambda: network.send_command(ip, "journal",
-                                                   limit=150), done)
+                                                   limit=JOURNAL_ROWS), done)
 
 
 def show_activity(ip, info):
@@ -589,10 +662,10 @@ def show_activity(ip, info):
         dialog, box = screens.dialog_window(f"Действия: {name}", 760, 560)
         lbl(box, f"Действия: {name}", 13, bold=True).pack(anchor="w",
                                                           pady=(0, 8))
-        infopages.activity_view(box, data, name)
+        RecordsView(box, data, records.activity_kinds(), name)
 
     network.run_async(lambda: network.send_command(ip, "activity",
-                                                   limit=1500), done)
+                                                   limit=ACTIVITY_ROWS), done)
 
 
 def create_key():

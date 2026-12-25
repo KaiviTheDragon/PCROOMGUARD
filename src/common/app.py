@@ -58,15 +58,13 @@ def main(role=ROLE_ADMIN):
     state.ROLE = role
     preload()
     # До UAC, чтобы повторный запуск не показывал окно UAC
+    if security.already_running():
+        return
+    if (not security.IS_ADMIN and "--no-elevate" not in sys.argv
+            and security.relaunch_as_admin()):
+        return          # перезапущено с правами администратора
     if not security.acquire_single_instance():
         return          # уже запущена - второй экземпляр молча закрывается
-
-    if not security.IS_ADMIN and "--no-elevate" not in sys.argv:
-        security.release_single_instance()      # мьютекс нужен новому процессу
-        if security.relaunch_as_admin():
-            return      # перезапущено с правами администратора
-        if not security.acquire_single_instance():
-            return
 
     state.root = ui.Root()
     # Окно открывается по Ctrl+Shift+F12 или из трея

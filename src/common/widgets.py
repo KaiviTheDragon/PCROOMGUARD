@@ -13,7 +13,7 @@ last_activity = 0.0         # последнее действие мыши/кл�
 _window_size = None
 _wheel_owner = None         # список, который сейчас крутится колесом
 
-PAGE_SIZE = (920, 640)      # окно панели управления
+PAGE_SIZE = (960, 640)      # окно панели управления
 SIDEBAR_WIDTH = 210
 
 
@@ -81,7 +81,7 @@ BADGE_STYLES = {"on": (ACCENT_DIM, ACCENT), "off": (CARD_HOVER, MUTED),
 def badge(parent, text, kind="off", width=None):
     """width - ширина в символах."""
     bg, fg = BADGE_STYLES[kind]
-    return ui.Label(parent, text=text, font=(FONT, 8, "bold"), bg=bg, fg=fg,
+    return ui.Label(parent, text=text, font=(FONT, 9, "bold"), bg=bg, fg=fg,
                     padx=8, pady=2, bd=0, width=width or 0)
 
 
@@ -211,20 +211,23 @@ def shield_logo(parent, size, color=ACCENT, bg=None):
     def p(u, v):
         return u * size, v * size
 
-    points = [p(0.11, 0.12), p(0.5, 0.07), p(0.89, 0.12), p(0.89, 0.52)]
-    for i in range(1, 11):              # нижняя часть щита к острию
-        t = i / 10
-        w = 0.39 * (1 - t ** 1.6)
-        points.append(p(0.5 + w, 0.52 + 0.41 * t))
-    points += [(size - x, y) for x, y in reversed(points[4:-1])]
-    points.append(p(0.11, 0.52))
-    c.create_polygon(*[k for xy in points for k in xy], fill=color,
-                     outline="")
+    c.create_polygon(*p(.50, .02), *p(.50, .02), *p(.92, .17),
+                     *p(.92, .17), *p(.92, .45), *p(.92, .79),
+                     *p(.50, .98), *p(.50, .98), *p(.08, .79),
+                     *p(.08, .45), *p(.08, .17), *p(.08, .17),
+                     smooth=True, fill=color, outline="")
     lock = "#ffffff"
-    c.create_rectangle(*p(0.34, 0.49), *p(0.66, 0.74), fill=lock, outline="")
-    c.create_arc(*p(0.39, 0.33), *p(0.61, 0.62), start=0, extent=180,
-                 style="arc", outline=lock, width=max(1, size * 0.05))
-    c.create_oval(*p(0.47, 0.56), *p(0.53, 0.62), fill=color, outline="")
+    width = max(2, round(size * .065))
+    c.create_arc(*p(.37, .23), *p(.63, .49), start=0, extent=180,
+                 style="arc", outline=lock, width=width)
+    for x in (.37, .63):
+        c.create_line(*p(x, .36), *p(x, .49), fill=lock, width=width)
+    c.create_polygon(*p(.29, .44), *p(.50, .44), *p(.71, .44),
+                     *p(.71, .56), *p(.71, .69), *p(.50, .69),
+                     *p(.29, .69), *p(.29, .56), smooth=True,
+                     fill=lock, outline="")
+    c.create_line(*p(.50, .55), *p(.50, .60), fill=color,
+                  width=max(2, round(size * .05)), capstyle="round")
     return c
 
 
@@ -343,7 +346,7 @@ def _build_shell(nav, footer, show):
     names = plain(brand)
     names.pack(side="left", padx=(10, 0))
     lbl(names, APP_NAME, 11, bold=True).pack(anchor="w")
-    lbl(names, f"{APP_VERSION}, {ROLE_NAMES[state.ROLE]}", 8,
+    lbl(names, f"{APP_VERSION}, {ROLE_NAMES[state.ROLE]}", 9,
         MUTED).pack(anchor="w")
     items = {}
     for page, text, command in nav:
@@ -354,9 +357,9 @@ def _build_shell(nav, footer, show):
     for text, command in footer:
         make_button(bottom, text, command, "ghost", anchor="w").pack(
             fill="x", pady=1)
-    lbl(bottom, "Открыть: Ctrl+Shift+F12", 8, MUTED, padx=18).pack(
+    lbl(bottom, "Открыть: Ctrl+Shift+F12", 9, MUTED, padx=18).pack(
         anchor="w", pady=(10, 0))
-    lbl(bottom, "Разработчик:\n" + DEVELOPER, 8, MUTED, padx=18).pack(
+    lbl(bottom, "Разработчик:\n" + DEVELOPER, 9, MUTED, padx=18).pack(
         anchor="w", pady=(2, 0))
 
     ui.Frame(frame, bg=BORDER, width=1).pack(side="left", fill="y")

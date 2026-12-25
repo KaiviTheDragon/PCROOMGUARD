@@ -4,13 +4,14 @@ from src.common import ui
 from src.common.ui import filedialog, messagebox
 
 from src.admin import classroom
+from src.admin import settings_diff
 from src.common import dashboard
 from src.common import journal
 from src.common import network
 from src.common import screens
 from src.common import sites
 from src.common import widgets
-from src.common.config import APP_NAME, BLOCKED_PROGRAMS, BORDER, DRIVE_POLICIES, FONT, INPUT_BG, MODE_NAMES, MUTED, PROGRAM_PRESETS, REACTIONS, REMOTE_SCREEN, SITES_SCREEN, SYSTEM_DRIVE, TEXT, WARN_DIM
+from src.common.config import APP_NAME, BLOCKED_PROGRAMS, BORDER, DRIVE_POLICIES, FONT, INPUT_BG, MODE_NAMES, MUTED, PROGRAM_PRESETS, REACTIONS, REMOTE_SCREEN, SITES_SCREEN, SYSTEM_DRIVE, TEXT, WARN, WARN_DIM
 from src.common.widgets import Switch, badge, card, lbl, make_button, make_entry, option_card, plain, scroll_area
 
 DEFAULTS = {"mode": "test", "usb_guard_enabled": "0", "reaction": "screen",
@@ -146,10 +147,13 @@ class Draft(dict):
     def __init__(self, values):
         super().__init__(values)
         self.touched = set()
+        self.on_change = None
 
     def __setitem__(self, key, value):
         self.touched.add(key)
         super().__setitem__(key, value)
+        if self.on_change is not None:
+            self.on_change()
 
 
 def changed():
@@ -159,6 +163,52 @@ def changed():
     return {k: v for k, v in draft.items() if baseline.get(k) != v}
 
 
+def change_lines():
+    """[(название, что станет)] - то, что уйдёт на ПК."""
+    many = len(targets) > 1
+    return sorted((title_of(key) or settings_diff.TITLES.get(key, key),
+                   settings_diff.describe(key, first(key), new, many))
+                  for key, new in changed().items())
+
+
+def show_changes():
+    dialog, box = screens.dialog_window("Изменения", 560, 420)
+    lbl(box, "Что будет отправлено", 13, bold=True).pack(anchor="w")
+    lbl(box, names_text(), 9, MUTED, wraplength=490).pack(
+        anchor="w", pady=(2, 10))
+    make_button(box, "Закрыть", dialog.destroy, "secondary",
+                small=True).pack(side="bottom", anchor="e", pady=(10, 0))
+    area = scroll_area(box)
+    for title, text in change_lines():
+        lbl(area, title, 10, bold=True).pack(anchor="w")
+        lbl(area, text, 9, MUTED, wraplength=470).pack(anchor="w",
+                                                       pady=(0, 8))
+
+
+def show_change_count(actions):
+    """Слева от кнопок: сколько изменено и что именно."""
+    button = make_button(actions, "Показать", show_changes, "ghost",
+                         small=True)
+    label = lbl(actions, "", 10, MUTED)
+    label.pack(side="left")
+
+    def refresh():
+        lines = change_lines()
+        names = ", ".join(title for title, _ in lines)
+        if len(names) > CHANGES_CHARS:
+            names = names[:CHANGES_CHARS - 1] + "…"
+        label.configure(text=f"Изменено: {len(lines)} ({names})" if lines
+                        else "Изменений нет", fg=WARN if lines else MUTED)
+        if lines:
+            button.pack(side="left", padx=(6, 0))
+        else:
+            button.pack_forget()
+    refresh()
+    draft.on_change = refresh
+
+
+CHANGES_CHARS = 30          # названия рядом с "Изменено", остальное в окне
+CONFIRM_LINES = 12
 TABS = ["Защита", "Ограничения", "Сайты", "Диски", "Дополнительно"]
 tab = "Защита"
 
@@ -194,6 +244,7 @@ def show_editor():
     make_button(actions, "Применить", apply).pack(side="right")
     make_button(actions, "Отмена", classroom.show_class,
                 "secondary").pack(side="right", padx=(0, 8))
+    show_change_count(actions)
 
     body = scroll_area(content)
     {"Защита": protection_tab, "Ограничения": restrictions_tab,
@@ -553,9 +604,13 @@ def apply():
                           '"Рабочий стол" и "Загрузки" через Проводник.',
                 icon="warning", default="no"):
         return
+    lines = [f"{title}: {text}" for title, text in change_lines()]
+    if len(lines) > CONFIRM_LINES:
+        lines[CONFIRM_LINES:] = [f"и ещё {len(lines) - CONFIRM_LINES}"]
     if not messagebox.askyesno(
             APP_NAME, f"Применить изменения ({len(values)}) на "
-                      f"компьютерах: {len(targets)}?"):
+                      f"компьютерах: {len(targets)}?\n\n"
+                      + "\n".join(lines)):
         return
     journal.add(f"Отправлены настройки компьютеров класса ({len(targets)}): "
                 + ", ".join(sorted(values)))

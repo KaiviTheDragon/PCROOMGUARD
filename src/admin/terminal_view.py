@@ -31,10 +31,7 @@ class Terminal:
                             font=("Consolas", 11), bd=0, padx=10, pady=8,
                             wrap="char", highlightthickness=0,
                             selectbackground="#264f78", undo=False)
-        bar = ui.Scrollbar(self.win, orient="vertical",
-                           command=self.text.yview)
-        self.text.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
+        ui.ThinScrollbar(self.win, self.text).pack(side="right", fill="y")
         self.text.pack(fill="both", expand=True)
         self.text.tag_configure("note", foreground=DIM)
         self.text.mark_set("input", "end-1c")
