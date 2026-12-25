@@ -1,0 +1,73 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Сборка: готовые exe публикуются в Releases, а не в репозитории
+build/
+dist/
+*.exe
+*.msu
+*.zip
+*.7z
+
+# Ключи и настройки классов: по ним можно управлять компьютерами
+pcroomguard-class*.json
+pcroomguard-settings*.json
+pcroomguard-keys*
+*.pcrbackup
+*.pem
+*.key
+*.crt
+*.cer
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example
+
+# Данные работающей программы: журналы, база, отчёты
+*.sqlite3
+*.sqlite3-*
+*.db
+*.log
+*.jsonl
+PCROOMGUARD-diagnostics*.json
+Действия *.txt
+
+# Остатки обновления
+*.exe.new
+*.exe.old
+*.exe.bad
+
+# Личные и внутренние документы
+*.doc
+*.docx
+*.ppt
+*.pptx
+*.xls
+*.xlsx
+*.pdf
+resources/памятка.txt
+
+# Редакторы и система
+.vscode/
+.idea/
+.claude/
+*.code-workspace
+*.swp
+*.tmp
+*.bak
+*~
+~$*
+Thumbs.db
+desktop.ini
+.DS_Store
