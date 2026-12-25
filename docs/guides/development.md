@@ -48,7 +48,7 @@ docs/                            гайды и скриншоты
 ## Проверки
 
 ```bat
-python -m unittest discover -s tests -t .
+python -m unittest discover -s tests
 python -u tests\smoke_ui.py
 python -u tests\check_clicks.py
 ```

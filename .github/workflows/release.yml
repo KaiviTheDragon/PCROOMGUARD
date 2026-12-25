@@ -33,7 +33,7 @@ jobs:
         run: python resources/scripts/release_notes.py "$env:RUNNER_TEMP/notes.md"
       - name: Модульные тесты
         shell: bash
-        run: bash resources/scripts/ci_check.sh -m unittest discover -s tests -t .
+        run: bash resources/scripts/ci_check.sh -m unittest discover -s tests
       - name: Все страницы интерфейса
         if: ${{ !cancelled() }}
         shell: bash
